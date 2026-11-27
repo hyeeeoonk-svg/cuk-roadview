@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>가톨릭대 성심교정 김수환관 1·2층 로드뷰</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.css" />
+  <script src="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body, html { width: 100%; height: 100%; font-family: -apple-system, BlinkMacSystemFont, sans-serif; overflow: hidden; background: #111; }
+    #panorama { width: 100vw; height: 100vh; }
+
+    /* [개발용 각도 측정기] 좌표 조정 완료 후 DEV_MODE = false로 변경 */
+    #dev-helper {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.88);
+      color: #f8fafc;
+      padding: 8px 16px;
+      border-radius: 12px;
+      font-size: 12px;
+      line-height: 1.5;
+      z-index: 1001;
+      text-align: center;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+      pointer-events: none;
+    }
+    .highlight-green { color: #4ade80; font-weight: bold; }
+    .highlight-yellow { color: #fde047; font-weight: bold; }
+
+    /* 위치 이동 및 크기 조절 가능한 지점 안내 창 */
+    #minimap {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      width: 235px;
+      height: 275px;
+      min-width: 170px;
+      min-height: 110px;
+      max-width: 90vw;
+      max-height: 80vh;
+      display: flex;
+      flex-direction: column;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(6px);
+      border-radius: 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+      z-index: 1000;
+      overflow: hidden;
+    }
+    #minimap.minimized {
+      height: auto !important;
+      min-height: 0 !important;
+    }
+    #minimap.minimized #floor-tabs,
+    #minimap.minimized #btn-list,
+    #minimap.minimized #resize-handle {
+      display: none;
+    }
+
+    #minimap-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 10px;
+      background: rgba(241, 245, 249, 0.96);
+      border-bottom: 1px solid #e2e8f0;
+      cursor: move;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      flex-shrink: 0;
+    }
+    #minimap-header h4 {
+      font-size: 12.5px;
+      color: #1e293b;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #toggle-minimap {
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #334155;
+      border-radius: 5px;
+      width: 22px;
+      height: 22px;
+      font-size: 13px;
+      line-height: 1;
+      cursor: pointer;
+      flex-shrink: 0;
+      margin-left: 6px;
+    }
+
+    /* 층 선택 탭 */
+    #floor-tabs {
+      display: flex;
+      gap: 4px;
+      padding: 6px 8px;
+      background: #f8fafc;
+      border-bottom: 1px solid #e2e8f0;
+      flex-shrink: 0;
+    }
+    .floor-tab {
+      flex: 1;
+      padding: 5px 0;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #fff;
+      color: #475569;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .floor-tab.active {
+      background: #0f172a;
+      color: #fff;
+      border-color: #0f172a;
+    }
+
+    #btn-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 10px 18px 10px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .map-btn {
+      display: block;
+      width: 100%;
+      padding: 7px 9px;
+      margin-bottom: 5px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #fff;
+      text-align: left;
+      font-size: 12px;
+      color: #1e293b;
+      cursor: pointer;
+    }
+    .map-btn.active {
+      background: #2563eb;
+      color: #fff;
+      border-color: #2563eb;
+      font-weight: bold;
+    }
+
+    #resize-handle {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      width: 22px;
+      height: 22px;
+      cursor: nwse-resize;
+      touch-action: none;
+      display: flex;
+      align-items: flex-end;
+      justify-content: flex-end;
+      padding: 3px;
+      color: #64748b;
+      font-size: 11px;
+      line-height: 1;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="dev-helper">
+    <div>현재 바라보는 정면 각도: <span id="look-angle" class="highlight-yellow">yaw: 0, pitch: 0</span></div>
+    <div>마지막 클릭한 화살표 위치: <span id="click-angle" class="highlight-green">화면을 클릭해 보세요</span></div>
+  </div>
+
+  <div id="panorama"></div>
+
+  <div id="minimap">
+    <div id="minimap-header" title="드래그하여 위치 이동">
+      <h4>📍 김수환관 1·2층 로드뷰</h4>
+      <button id="toggle-minimap" type="button" title="접기/펼치기">−</button>
+    </div>
+    <div id="floor-tabs">
+      <button class="floor-tab active" data-floor="1f">1층 (26)</button>
+      <button class="floor-tab" data-floor="2f">2층 (41)</button>
+    </div>
+    <div id="btn-list"></div>
+    <div id="resize-handle" title="드래그하여 크기 조절">◢</div>
+  </div>
+
+  <script>
+    // 각도 측정기 표시 여부 (화살표 위치 조정 완료 후 false로 변경)
+    const DEV_MODE = true;
+
+    const DEFAULT_HFOV = 75;
+    const ZOOM_IN_HFOV = 50;
+
+    // =========================================================================
+    // 김수환관 1층(26개) + 2층(41개) 약도 기반 전체 노드 데이터
+    // 경로 규칙: ./images/kimsuhwan/1f/01.JPG ~ 26.JPG, ./images/kimsuhwan/2f/01.JPG ~ 41.JPG
+    // =========================================================================
+    const campusNodes = {
+      // ==================== [김수환관 1층: 01 ~ 26] ====================
+      k1_1: {
+        floor: '1f', title: '1F-01. 정문', url: './images/kimsuhwan/1f/01.JPG', defaultYaw: 0,
+        arrows: [
+          { yaw: 0, pitch: -8, target: 'k1_2', text: '정문 길 2로 이동' }
+        ]
+      },
+      k1_2: {
+        floor: '1f', title: '1F-02. 정문 길 2', url: './images/kimsuhwan/1f/02.JPG', defaultYaw: 0,
+        arrows: [
+          { yaw: 0, pitch: -8, target: 'k1_3', text: '정문 길 3으로 이동' },
+          { yaw: 180, pitch: -8, target: 'k1_1', text: '정문으로 돌아가기' }
+        ]
+      },
+      k1_3: {
+        floor: '1f', title: '1F-03. 정문 길 3', url: './images/kimsuhwan/1f/03.JPG', defaultYaw: 0,
+        arrows: [
+          { yaw: 0, pitch: -8, target: 'k1_4', text: '정문 앞 갈림길로 이동' },
+          { yaw: 180, pitch: -8, target: 'k1_2', text: '정문 길 2로 돌아가기' }
+        ]
+      },
+      k1_4: {
+        floor: '1f', title: '1F-04. 정문 갈림길', url: './images/kimsuhwan/1f/04.JPG', defaultYaw: 0,
+        arrows: [
+          { yaw: 25, pitch: -8, target: 'k1_16', text: '출입문 1(김수환관 내부)로' },
+          { yaw: -45, pitch: -8, target: 'k1_5', text: '외부 계단 / 상가 갈림길로' },
+          { yaw: 180, pitch: -8, target: 'k1_3', text: '정문 길 3으로 돌아가기' }
+        ]
+      },
+      k1_5: {
+        floor: '1f', title: '1F-05. 외부 계단 앞 갈림길', url: './images/kimsuhwan/1f/05.JPG', defaultYaw: 0,
+        arrows: [
+          { yaw: 0, pitch: 5, target: 'k1_6', text: '외부 계단 위(출입문 2)로' },
+          { yaw: -90, pitch: -8, target: 'k1_15', text: '매머드(상가) 방향으로' },
+          { yaw: 135, pitch: -8, target: 'k1_4', text: '정문 갈림길로 돌아가기' }
+        ]
+      },
+      k1_6: {
+        floor: '1f', title: '1F-06. 출입문 2 앞 (외부계단)', url: './images/kimsuhwan/1f/06.JPG', defaultYaw: 0,
+        arrows: [
+          { yaw: 0, pitch: -8, target: 'k1_21', text: '출입문 2로 들어가기' },
+          { yaw: -90, pitch: -8, target: 'k1_7', text: '복사실 앞으로 이동' },
+          { yaw: 45, pitch: 10, target: 'k2_1', text: '2층 외부계단으로 올라가기' },
+          { yaw: 180, pitch: -12, target: 'k1_5', text: '외부 계단 아래로 내려가기' }
+        ]
+      },
+      k1_7: {
+        floor: '1f', title: '1F-07. 복사실 앞', url: './images/kimsuhwan/1f/07.JPG', defaultYaw: -90,
+        arrows: [
+          { yaw: -90, pitch: -8, target: 'k1_8', text: '포케얌 앞으로 이동' },
+          { yaw: 90, pitch: -8, target: 'k1_6', text: '출입문 2 앞으로 돌아가기' }
+        ]
+      },
+      k1_8: {
+        floor: '1f', title: '1F-08. 포케얌 앞', url: './images/kimsuhwan/1f/08.JPG', defaultYaw: -90,
+        arrows: [
+          { yaw: 180, pitch: -8, target: 'k1_9', text: '상가 사잇길(빵집·맘스터치)로' },
+          { yaw: 90, pitch: -8, target: 'k1_7', text: '복사실 앞으로 돌아가기' }
+        ]
+      },
+      k1_9: {
+        floor: '1f', title: '1F-09. 상가 사잇길', url: './images/kimsuhwan/1f/09.JPG', defaultYaw: 180,
+        arrows: [
+          { yaw: 180, pitch: -8, target: 'k1_10', text: '맘스터치·우리은행 앞으로' },
+          { yaw: 0, pitch: -8, target: 'k1_8', text: '포케얌 앞으로 돌아가기' }
+        ]
+      },
+      k1_10: {
+        floor: '1f', title: '1F-10. 맘스터치·우리은행 앞', url: './images/kimsuhwan/1f/10.JPG', defaultYaw: 90,
+        arrows: [
+          { yaw: 90, pitch: -8, target: 'k1_13', text: '우리은행·매머드 방향으로' },
+          { yaw: -90, pitch: -8, target: 'k1_11', text: '세탁소 방향으로' },
+          { yaw: 0, pitch: -8, target: 'k1_9', text: '상가 사잇길로 올라가기' }
+        ]
+      },
+      k1_11: {
+        floor: '1f', title: '1F-11. 세탁소 앞', url: './images/kimsuhwan/1f/11.JPG', defaultYaw: -90,
+        arrows: [
+          { yaw: -90, pitch: -8, target: 'k1_12', text: '상가 서쪽 끝으로' },
+          { yaw: 90, pitch: -8, target: 'k1_10', text: '맘스터치 앞으로 돌아가기' }
+        ]
+      },
+      k1_12: {
+        floor: '1f', title: '1F-12. 외부 상가 서쪽 끝', url: './images/kimsuhwan/1f/12.JPG', defaultYaw: 90,
+        arrows: [
+          { yaw: 90, pitch: -8, target: 'k1_11', text: '세탁소 앞으로 돌아가기' }
+        ]
+      },
+      k1_13: {
+        floor: '1f', title: '1F-13. 우리은행 앞', url: './images/kimsuhwan/1f/13.JPG', defaultYaw: 90,
+        arrows: [
+          { yaw: 90, pitch: -8, target: 'k1_14', text: '매머드(카페) 앞으로' },
+          { yaw: -90, pitch: -8, target: 'k1_10', text: '맘스터치 앞으로 돌아가기' }
+        ]
+      },
+      k1_14: {
+        floor: '1f', title: '1F-14. 매머드(카페) 앞', url: './images/kimsuhwan/1f/14.JPG', defaultYaw: 90,
+        arrows: [
+          { yaw: 90, pitch: -8, target: 'k1_15', text: '외부 계단 갈림길 방향으로' },
+          { yaw: -90, pitch: -8, target: 'k1_13', text: '우리은행 앞으로 돌아가기' }
+        ]
+      },
+      k1_15: {
+        floor: '1f', title: '1F-15. 외부 상가 동쪽 끝', url: './images/kimsuhwan/1f/15.JPG', defaultYaw: 90,
+        arrows: [
+          { yaw: 90, pitch: -8, target: 'k1_5', text: '외부 계단 앞 갈림길로' },
+          { yaw: -90, pitch: -8, target: 'k1_14', text: '매머드 앞으로 돌아가기' }
+        ]
+      },
+      k1_16: {
+        floor: '1f', title: '1F-16. 출입문 1 내부', url: './images/kimsuhwan/1f/16.JPG', defaultYaw: 0,
+        arrows: [
+          { yaw: 0, pitch: -8, target: 'k1_18', text: '엘리베이터 1 방향으로 직진' },
+          { yaw: 90, pitch: -8, target: 'k1_17', text: '인커라로 들어가기' },
+          { yaw: 180, pitch: -8, target: 'k1_4', text: '출입문 1 밖(정문 갈림길)으로' }
+        ]
+      },
+      k1_17: {
+        floor: '1f', title: '1F-17. 인커라', url: './images/kimsuhwan/1f/17.JPG', defaultYaw: -90,
+        arrows: [
+          { yaw: -90, pitch: -8, target: 'k1_16', text: '출입문 1 내부로 나오기' }
+        ]
+      },
+      k1_18: {
+        floor: '1f', title: '1F-18. 1층 중앙 로비', url: './images/kimsuhwan/1f/18.JPG', defaultYaw: 0,
+        arrows: [
+          { yaw: -45, pitch: -8, target: 'k1_19', text: '엘리베이터 1·화장실 앞으로' },
+          { yaw: 180, pitch: -8, target: 'k1_16', text: '출입문 1 내부로 돌아가기' }
+        ]
+      },
+      k1_19: {
+        floor: '1f', title: '1F-19. 엘리베이터 1 앞', url: './images/kimsuhwan/1f/19.JPG', defaultYaw: -90,
+        arrows: [
+          { yaw: -90, pitch: -8, target: 'k1_20', text: '입학처 앞으로 이동' },
+          { yaw: 135, pitch: -8, target: 'k1_18', text: '중앙 로비로 돌아가기' }
+        ]
+      },
+      k1_20: {
+        floor: '1f', title: '1F-20. 입학처 앞', url: './images/kimsuhwan/1f/20.JPG', defaultYaw: -90,
+        arrows: [
+          { yaw: -90, pitch: -8, target: 'k1_22', text: '출입문 2·멘사 갈림길로' },
+          { yaw: 90, pitch: -8, target: 'k1_19', text: '엘리베이터 1 앞으로 돌아가기' }
+        ]
+      },
+      k1_21: {
+        floor: '1f', title: '1F-21. 출입문 2', url: './images/kimsuhwan/1f/21.JPG', defaultYaw: 0,
+        arrows: [
+          { yaw: 0, pitch: -8, target: 'k1_22', text: '1층 내부 복도로 진입' },
+          { yaw: 180, pitch: -8, target: 'k1_6', text: '출입문 2 밖(외부계단)으로' }
+        ]
+      },
+      k1_22: {
+        floor: '1f', title: '1F-22. 멘사·출입문2 교차로', url: './images/kimsuhwan/1f/22.JPG', defaultYaw: -90,
+        arrows: [
+          { yaw: -90, pitch: -8, target: 'k1_23', text: '멘사 방향으로 이동' },
+          { yaw: 0, pitch: -8, target: 'k1_25', text: '한국어교육원·체육관 방면으로' },
+          { yaw: 90, pitch: -8, target: 'k1_20', text: '입학처 앞으로 이동' },
+          { yaw: 180, pitch: -8, target: 'k1_21', text: '출입문 2로 나가기' }
+        ]
+      },
+      k1_23: {
+        floor: '1f', title: '1F-23. 멘사 앞', url: './images/kimsuhwan/1f/23.JPG', defaultYaw: -90,
+        arrows: [
+          { yaw: -90, pitch: -8, target: 'k1_24', text: '멘사 안쪽으로 이동' },
+          { yaw: 90, pitch: -8, target: 'k1_22', text: '교차로로 돌아가기' }
+        ]
+      },
+      k1_24: {
+        floor: '1f', title: '1F-24. 멘사', url: './images/kimsuhwan/1f/24.JPG', defaultYaw: 90,
+        arrows: [
+          { yaw: 90, pitch: -8, target: 'k1_23', text: '멘사 앞으로 나오기' }
+        ]
+      },
+      k1_25: {
+        floor: '1f', title: '1F-25. 한국어교육원 앞', url: './images/kimsuhwan/1f/25.JPG', defaultYaw: 0,
+        arrows: [
+          { yaw: -45, pitch: -8, target: 'k1_26', text: '체육관·헬스장·화장실 앞으로' },
+          { yaw: 180, pitch: -8, target: 'k1_22', text: '교차로로 돌아가기' }
+        ]
+      },
+      k1_26: {
+        floor: '1f', title: '1F-26. 체육관·헬스장 앞', url: './images/kimsuhwan/1f/26.JPG', defaultYaw: 135,
+        arrows: [
+          { yaw: 135, pitch: -8, target: 'k1_25', text: '한국어교육원 앞으로 돌아가기' }
+        ]
+      },
+
+      // ==================== [김수환관 2층: 01 ~ 41] ====================
+      k2_1: {
+        floor: '2f', title: '2F-01. 2층 외부계단', url: './images/kimsuhwan/2f/01.JPG', defaultYaw: -90,
+        arrows: [
+          { yaw: -90, pitch: -8, target: 'k2_19', text: '2층 중앙 복도로 들어가기' },
+          { yaw: 90, pitch: -8, target: 'k2_27', text: '2층 동쪽 구역으로 들어가기' },
+          { yaw: 180, pitch: -12, target: 'k1_6', text: '1층 외부계단(출입문2)으로 내려가기' }
+        ]
+      },
+      k2_2: {
+        floor: '2f', title: '2F-02. 북쪽 중앙 갈림길', url: './images/kimsuhwan/2f/02.JPG', defaultYaw: 180,
+        arrows: [
+          { yaw: -90, pitch: -8, target: 'k2_4', text: '북서쪽 복도로 이동' },
+          { yaw: 90, pitch: -8, target: 'k2_23', text: '북동쪽 복도로 이동' },
+          { yaw: 180, pitch: -8, target: 'k2_3', text: '중앙 세로 복도로 이동' }
+        ]
+      },
+      k2_3: {
+        floor: '2f', title: '2F-03. 중앙 세로 복도', url: './images/kimsuhwan/2f/03.JPG', defaultYaw: 0,
+        arrows: [
+          { yaw: 0, pitch: -8, target: 'k2_2', text: '북쪽 중앙 갈림길로' },
+          { yaw: 180, pitch: -8, target: 'k2_19', text: '중앙 출입구 갈림길로' }
+        ]
+      },
+      k2_4: {
+        floor: '2f', title: '2F-04. 북서쪽 갈림길', url: './images/kimsuhwan/2f/04.JPG', defaultYaw: -90,
+        arrows: [
+          { yaw: -90, pitch: -8, target: 'k2_5', text: '북서쪽 복도 1로 이동' },
+          { yaw: 90, pitch: -8, target: 'k2_2', text: '북쪽 중앙 갈림길로' }
+        ]
+      },
+      k2_5: {
+        floor: '2f', title: '2F-05. 북서쪽 복도 1', url: './images/kimsuhwan/2f/05.JPG', defaultYaw: -90,
+        arrows: [
+          { yaw: -90, pitch: -8, target: 'k2_6', text: '북서쪽 복도 2로 이동' },
+          { yaw: 90, pitch: -8, target: 'k2_4', text: '북서쪽 갈림길로' }
+        ]
+      },
+      k2_6: {
+        floor: '2f', title: '2F-06. 북서쪽 복도 2', url: './images/kimsuhwan/2f/06.JPG', defaultYaw: -90,
+        arrows: [
+          { yaw: -90, pitch: -8, target: 'k2_7', text: '북서쪽 코너로 이동' },
+          { yaw: 90, pitch: -8, target: 'k2_5', text: '북서쪽 복도 1로' }
+        ]
+      },
+      k2_7: {
+        floor: '2f', title: '2F-07. 북서쪽 코너', url: './images/kimsuhwan/2f/07.JPG', defaultYaw: 180,
+        arrows: [
+          { yaw: -90, pitch: -8, target: 'k2_8', text: '북서쪽 끝 지점으로' },
+          { yaw: 180, pitch: -8, target: 'k2_9', text: '서쪽 복도(야외 옆)로' },
+          { yaw: 90, pitch: -8, target: 'k2_6', text: '북서쪽 복도 2로' }
+        ]
+      },
+      k2_8: {
+        floor: '2f', title: '2F-08. 북서쪽 끝', url: './images/kimsuhwan/2f/08.JPG', defaultYaw: 90,
+        arrows: [
+          { yaw: 90, pitch: -8, target: 'k2_7', text: '북서쪽 코너로 돌아가기' }
+        ]
+      },
+      k2_9: {
+        floor: '2f', title: '2F-09. 서쪽 복도 (야외 옆)', url: './images/kimsuhwan/2f/09.JPG', defaultYaw: 180,
+        arrows: [
+          { yaw: 0, pitch: -8, target: 'k2_7', text: '북서쪽 코너로 이동' },
+          { yaw: 180, pitch: -8, target: 'k2_10', text: '서쪽 중간 갈림길로' }
+        ]
+      },
+      k2_10: {
+        floor: '2f', title: '2F-10. 서쪽 중간 갈림길', url: './images/kimsuhwan/2f/10.JPG', defaultYaw: 180,
+        arrows: [
+          { yaw: 0, pitch: -8, target: 'k2_9', text: '서쪽 복도(북쪽)로' },
+          { yaw: 180, pitch: -8, target: 'k2_11', text: '서쪽 남단 복도로' },
+          { yaw: 90, pitch: -8, target: 'k2_22', text: '중앙 가로 복도로 이동' }
+        ]
+      },
+      k2_11: {
+        floor: '2f', title: '2F-11. 서쪽 남단 복도', url: './images/kimsuhwan/2f/11.JPG', defaultYaw: 180,
+        arrows: [
+          { yaw: 0, pitch: -8, target: 'k2_10', text: '서쪽 중간 갈림길로' },
+          { yaw: 180, pitch: -8, target: 'k2_12', text: '남서쪽 코너(야외 앞)로' }
+        ]
+      },
+      k2_12: {
+        floor: '2f', title: '2F-12. 남서쪽 코너 (야외 앞)', url: './images/kimsuhwan/2f/12.JPG', defaultYaw: 90,
+        arrows: [
+          { yaw: 0, pitch: -8, target: 'k2_11', text: '서쪽 남단 복도로' },
+          { yaw: -90, pitch: -8, target: 'k2_13', text: '남서쪽 끝으로 이동' },
+          { yaw: 90, pitch: -8, target: 'k2_14', text: '남쪽 가로 복도 1로' }
+        ]
+      },
+      k2_13: {
+        floor: '2f', title: '2F-13. 남서쪽 끝', url: './images/kimsuhwan/2f/13.JPG', defaultYaw: 90,
+        arrows: [
+          { yaw: 90, pitch: -8, target: 'k2_12', text: '남서쪽 코너로 돌아가기' }
+        ]
+      },
+      k2_14: {
+        floor: '2f', title: '2F-14. 남쪽 가로 복도 1', url: './images/kimsuhwan/2f/14.JPG', defaultYaw: 90,
+        arrows: [
+          { yaw: -90, pitch: -8, target: 'k2_12', text: '남서쪽 코너로' },
+          { yaw: 90, pitch: -8, target: 'k2_15', text: '남쪽 가로 복도 2로' }
+        ]
+      },
+      k2_15: {
+        floor: '2f', title: '2F-15. 남쪽 가로 복도 2', url: './images/kimsuhwan/2f/15.JPG', defaultYaw: 90,
+        arrows: [
+          { yaw: -90, pitch: -8, target: 'k2_14', text: '남쪽 가로 복도 1로' },
+          { yaw: 90, pitch: -8, target: 'k2_16', text: '남쪽 갈림길로' }
+        ]
+      },
+      k2_16: {
+        floor: '2f', title: '2F-16. 남쪽 갈림길', url: './images/kimsuhwan/2f/16.JPG', defaultYaw: 0,
+        arrows: [
+          { yaw: -90, pitch: -8, target: 'k2_15', text: '남쪽 가로 복도 2로' },
+          { yaw: 0, pitch: -8, target: 'k2_18', text: '중앙 하단 복도로 이동' },
+          { yaw: 135, pitch: -8, target: 'k2_17', text: '남쪽 끝 구역으로' }
+        ]
+      },
+      k2_17: {
+        floor: '2f', title: '2F-17. 남쪽 끝 구역', url: './images/kimsuhwan/2f/17.JPG', defaultYaw: -45,
+        arrows: [
+          { yaw: -45, pitch: -8, target: 'k2_16', text: '남쪽 갈림길로 돌아가기' }
+        ]
+      },
+      k2_18: {
+        floor: '2f', title: '2F-18. 중앙 하단 세로 복도', url: './images/kimsuhwan/2f/18.JPG', defaultYaw: 0,
+        arrows: [
+          { yaw: 0, pitch: -8, target: 'k2_19', text: '중앙 출입구 갈림길로' },
+          { yaw: 180, pitch: -8, target: 'k2_16', text: '남쪽 갈림길로' }
+        ]
+      },
+      k2_19: {
+        floor: '2f', title: '2F-19. 중앙 출입구 갈림길', url: './images/kimsuhwan/2f/19.JPG', defaultYaw: -90,
+        arrows: [
+          { yaw: 0, pitch: -8, target: 'k2_3', text: '중앙 세로 복도(북쪽)로' },
+          { yaw: 180, pitch: -8, target: 'k2_18', text: '중앙 하단 복도(남쪽)로' },
+          { yaw: -90, pitch: -8, target: 'k2_20', text: '중앙 가로 복도(서쪽)로' },
+          { yaw: 90, pitch: -8, target: 'k2_1', text: '2층 외부계단으로 나가기' }
+        ]
+      },
+      k2_20: {
+        floor: '2f', title: '2F-20. 중앙 가로 복도 1', url: './images/kimsuhwan/2f/20.JPG', defaultYaw: -90,
+        arrows: [
+          { yaw: -90, pitch: -8, target: 'k2_21', text: '중앙 가로 복도 2로' },
+          { yaw: 90, pitch: -8, target: 'k2_19', text: '중앙 출입구 갈림길로' }
+        ]
+      },
+      k2_21: {
+        floor: '2f', title: '2F-21. 중앙 가로 복도 2', url: './images/kimsuhwan/2f/21.JPG', defaultYaw: -90,
+        arrows: [
+          { yaw: -90, pitch: -8, target: 'k2_22', text: '중앙 가로 복도 3으로' },
+          { yaw: 90, pitch: -8, target: 'k2_20', text: '중앙 가로 복도 1로' }
+        ]
+      },
+      k2_22: {
+        floor: '2f', title: '2F-22. 중앙 가로 복도 3', url: './images/kimsuhwan/2f/22.JPG', defaultYaw: -90,
+        arrows: [
+          { yaw: -90, pitch: -8, target: 'k2_10', text: '서쪽 중간 갈림길로' },
+          { yaw: 90, pitch: -8, target: 'k2_21', text: '중앙 가로 복도 2로' }
+        ]
+      },
+      k2_23: {
+        floor: '2f', title: '2F-23. 북동쪽 복도', url: './images/kimsuhwan/2f/23.JPG', defaultYaw: 90,
+        arrows: [
+          { yaw: -90, pitch: -8, target: 'k2_2', text: '북쪽 중앙 갈림길로' },
+          { yaw: 90, pitch: -8, target: 'k2_24', text: '북동쪽 코너로' }
+        ]
+      },
+      k2_24: {
+        floor: '2f', title: '2F-24. 북동쪽 코너', url: './images/kimsuhwan/2f/24.JPG', defaultYaw: 180,
+        arrows: [
+          { yaw: -90, pitch: -8, target: 'k2_23', text: '북동쪽 복도로' },
+          { yaw: 180, pitch: -8, target: 'k2_25', text: '동쪽 상단 세로 복도로' }
+        ]
+      },
+      k2_25: {
+        floor: '2f', title: '2F-25. 동쪽 상단 세로 복도', url: './images/kimsuhwan/2f/25.JPG', defaultYaw: 180,
+        arrows: [
+          { yaw: 0, pitch: -8, target: 'k2_24', text: '북동쪽 코너로' },
+          { yaw: 180, pitch: -8, target: 'k2_26', text: '동쪽 중단 세로 복도로' }
+        ]
+      },
+      k2_26: {
+        floor: '2f', title: '2F-26. 동쪽 중단 세로 복도', url: './images/kimsuhwan/2f/26.JPG', defaultYaw: 180,
+        arrows: [
+          { yaw: 0, pitch: -8, target: 'k2_25', text: '동쪽 상단 세로 복도로' },
+          { yaw: 180, pitch: -8, target: 'k2_27', text: '동쪽 출입구 갈림길로' }
+        ]
+      },
+      k2_27: {
+        floor: '2f', title: '2F-27. 동쪽 출입구 갈림길', url: './images/kimsuhwan/2f/27.JPG', defaultYaw: 180,
+        arrows: [
+          { yaw: 0, pitch: -8, target: 'k2_26', text: '동쪽 중단 복도(북쪽)로' },
+          { yaw: 180, pitch: -8, target: 'k2_28', text: '동쪽 우측 복도(남쪽)로' },
+          { yaw: 90, pitch: -8, target: 'k2_41', text: '동쪽 상단 가로 복도로' },
+          { yaw: -90, pitch: -8, target: 'k2_1', text: '2층 외부계단으로 나가기' }
+        ]
+      },
+      k2_28: {
+        floor: '2f', title: '2F-28. 동쪽 우측 세로 복도', url: './images/kimsuhwan/2f/28.JPG', defaultYaw: 180,
+        arrows: [
+          { yaw: 0, pitch: -8, target: 'k2_27', text: '동쪽 출입구 갈림길로' },
+          { yaw: 180, pitch: -8, target: 'k2_29', text: '동쪽 우측 갈림길로' }
+        ]
+      },
+      k2_29: {
+        floor: '2f', title: '2F-29. 동쪽 우측 갈림길', url: './images/kimsuhwan/2f/29.JPG', defaultYaw: 180,
+        arrows: [
+          { yaw: 0, pitch: -8, target: 'k2_28', text: '동쪽 우측 복도(북쪽)로' },
+          { yaw: 180, pitch: -8, target: 'k2_30', text: '동쪽 하단 복도(남쪽)로' },
+          { yaw: 90, pitch: -8, target: 'k2_37', text: '동쪽 내부 가로 복도로' }
+        ]
+      },
+      k2_30: {
+        floor: '2f', title: '2F-30. 동쪽 하단 세로 복도', url: './images/kimsuhwan/2f/30.JPG', defaultYaw: 180,
+        arrows: [
+          { yaw: 0, pitch: -8, target: 'k2_29', text: '동쪽 우측 갈림길로' },
+          { yaw: 180, pitch: -8, target: 'k2_31', text: '남동쪽 코너로' }
+        ]
+      },
+      k2_31: {
+        floor: '2f', title: '2F-31. 남동쪽 코너', url: './images/kimsuhwan/2f/31.JPG', defaultYaw: 90,
+        arrows: [
+          { yaw: 0, pitch: -8, target: 'k2_30', text: '동쪽 하단 세로 복도로' },
+          { yaw: 90, pitch: -8, target: 'k2_32', text: '남동쪽 가로 복도로' }
+        ]
+      },
+      k2_32: {
+        floor: '2f', title: '2F-32. 남동쪽 가로 복도', url: './images/kimsuhwan/2f/32.JPG', defaultYaw: 90,
+        arrows: [
+          { yaw: -90, pitch: -8, target: 'k2_31', text: '남동쪽 코너로' },
+          { yaw: 90, pitch: -8, target: 'k2_33', text: '남동쪽 끝 코너로' }
+        ]
+      },
+      k2_33: {
+        floor: '2f', title: '2F-33. 남동쪽 끝 코너', url: './images/kimsuhwan/2f/33.JPG', defaultYaw: 0,
+        arrows: [
+          { yaw: -90, pitch: -8, target: 'k2_32', text: '남동쪽 가로 복도로' },
+          { yaw: 0, pitch: -8, target: 'k2_34', text: '최동단 하단 세로 복도로' }
+        ]
+      },
+      k2_34: {
+        floor: '2f', title: '2F-34. 최동단 하단 세로 복도', url: './images/kimsuhwan/2f/34.JPG', defaultYaw: 0,
+        arrows: [
+          { yaw: 180, pitch: -8, target: 'k2_33', text: '남동쪽 끝 코너로' },
+          { yaw: 0, pitch: -8, target: 'k2_35', text: '최동단 중간 갈림길로' }
+        ]
+      },
+      k2_35: {
+        floor: '2f', title: '2F-35. 최동단 중간 갈림길', url: './images/kimsuhwan/2f/35.JPG', defaultYaw: 0,
+        arrows: [
+          { yaw: 180, pitch: -8, target: 'k2_34', text: '최동단 하단 복도(남쪽)로' },
+          { yaw: 0, pitch: -8, target: 'k2_38', text: '최동단 상단 복도(북쪽)로' },
+          { yaw: -90, pitch: -8, target: 'k2_36', text: '동쪽 내부 가로 복도로' }
+        ]
+      },
+      k2_36: {
+        floor: '2f', title: '2F-36. 동쪽 내부 가로 복도 1', url: './images/kimsuhwan/2f/36.JPG', defaultYaw: -90,
+        arrows: [
+          { yaw: 90, pitch: -8, target: 'k2_35', text: '최동단 중간 갈림길로' },
+          { yaw: -90, pitch: -8, target: 'k2_37', text: '동쪽 내부 가로 복도 2로' }
+        ]
+      },
+      k2_37: {
+        floor: '2f', title: '2F-37. 동쪽 내부 가로 복도 2', url: './images/kimsuhwan/2f/37.JPG', defaultYaw: -90,
+        arrows: [
+          { yaw: 90, pitch: -8, target: 'k2_36', text: '동쪽 내부 가로 복도 1로' },
+          { yaw: -90, pitch: -8, target: 'k2_29', text: '동쪽 우측 갈림길로' }
+        ]
+      },
+      k2_38: {
+        floor: '2f', title: '2F-38. 최동단 상단 세로 복도', url: './images/kimsuhwan/2f/38.JPG', defaultYaw: 0,
+        arrows: [
+          { yaw: 180, pitch: -8, target: 'k2_35', text: '최동단 중간 갈림길로' },
+          { yaw: 0, pitch: -8, target: 'k2_39', text: '북동단 코너로' }
+        ]
+      },
+      k2_39: {
+        floor: '2f', title: '2F-39. 북동단 코너', url: './images/kimsuhwan/2f/39.JPG', defaultYaw: -90,
+        arrows: [
+          { yaw: 180, pitch: -8, target: 'k2_38', text: '최동단 상단 세로 복도로' },
+          { yaw: -90, pitch: -8, target: 'k2_40', text: '동쪽 상단 가로 복도 1로' }
+        ]
+      },
+      k2_40: {
+        floor: '2f', title: '2F-40. 동쪽 상단 가로 복도 1', url: './images/kimsuhwan/2f/40.JPG', defaultYaw: -90,
+        arrows: [
+          { yaw: 90, pitch: -8, target: 'k2_39', text: '북동단 코너로' },
+          { yaw: -90, pitch: -8, target: 'k2_41', text: '동쪽 상단 가로 복도 2로' }
+        ]
+      },
+      k2_41: {
+        floor: '2f', title: '2F-41. 동쪽 상단 가로 복도 2', url: './images/kimsuhwan/2f/41.JPG', defaultYaw: -90,
+        arrows: [
+          { yaw: 90, pitch: -8, target: 'k2_40', text: '동쪽 상단 가로 복도 1로' },
+          { yaw: -90, pitch: -8, target: 'k2_27', text: '동쪽 출입구 갈림길로' }
+        ]
+      }
+    };
+
+    // =========================================================================
+    // [방향 자동 계산 엔진]
+    // 어느 방향(전진/후진/갈림길)으로 들어가든 도착지에서 방금 온 방향의 정반대(+180°)를 바라보게 정렬
+    // =========================================================================
+    function normalizeYaw(deg) {
+      return Math.round(((deg + 180) % 360 + 360) % 360 - 180);
+    }
+
+    function getArrivalYaw(fromKey, toKey, fallbackYaw) {
+      const destNode = campusNodes[toKey];
+      if (!destNode) return 0;
+      const returnArrow = destNode.arrows.find(a => a.target === fromKey);
+      if (returnArrow) {
+        return normalizeYaw(returnArrow.yaw + 180);
+      }
+      return destNode.defaultYaw ?? fallbackYaw;
+    }
+
+    // =========================================================================
+    // [뷰어 및 층별 필터 초기화]
+    // =========================================================================
+    const scenesConfig = {};
+    const btnListEl = document.getElementById('btn-list');
+    const nodeKeys = Object.keys(campusNodes);
+
+    function smoothMoveTo(fromKey, arrow) {
+      const arrivalYaw = getArrivalYaw(fromKey, arrow.target, arrow.yaw);
+      viewer.lookAt(arrow.pitch, arrow.yaw, ZOOM_IN_HFOV, 350);
+      setTimeout(() => {
+        viewer.loadScene(arrow.target, 0, arrivalYaw, DEFAULT_HFOV);
+      }, 320);
+    }
+
+    nodeKeys.forEach((key) => {
+      const node = campusNodes[key];
+      scenesConfig[key] = {
+        title: node.title,
+        type: 'equirectangular',
+        panorama: node.url,
+        haov: 360,
+        vaov: 180,
+        hfov: DEFAULT_HFOV,
+        minHfov: 30,
+        maxHfov: 120,
+        yaw: node.defaultYaw ?? 0,
+        minPitch: -85,
+        maxPitch: 85,
+        hotSpots: node.arrows.map(arrow => ({
+          pitch: arrow.pitch,
+          yaw: arrow.yaw,
+          type: 'scene',
+          text: arrow.text,
+          clickHandlerFunc: () => smoothMoveTo(key, arrow)
+        }))
+      };
+
+      const btn = document.createElement('button');
+      btn.className = 'map-btn';
+      btn.dataset.scene = key;
+      btn.dataset.floor = node.floor;
+      btn.textContent = node.title;
+      btn.onclick = () => viewer.loadScene(key, 0, node.defaultYaw ?? 0, DEFAULT_HFOV);
+      btnListEl.appendChild(btn);
+    });
+
+    function filterFloorButtons(floor, activeSceneId) {
+      document.querySelectorAll('.floor-tab').forEach(tab => {
+        tab.classList.toggle('active', tab.dataset.floor === floor);
+      });
+      document.querySelectorAll('.map-btn').forEach(btn => {
+        const matchFloor = btn.dataset.floor === floor;
+        btn.style.display = matchFloor ? 'block' : 'none';
+        const isActive = btn.dataset.scene === activeSceneId;
+        btn.classList.toggle('active', isActive);
+        if (isActive && matchFloor) {
+          btn.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+      });
+    }
+
+    document.querySelectorAll('.floor-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        filterFloorButtons(tab.dataset.floor, viewer.getScene());
+      });
+    });
+
+    const viewer = pannellum.viewer('panorama', {
+      default: {
+        firstScene: nodeKeys[0],
+        sceneFadeDuration: 800,
+        autoLoad: true
+      },
+      scenes: scenesConfig
+    });
+
+    filterFloorButtons('1f', nodeKeys[0]);
+
+    viewer.on('scenechange', (sceneId) => {
+      const node = campusNodes[sceneId];
+      if (node) {
+        filterFloorButtons(node.floor, sceneId);
+      }
+    });
+
+    // =========================================================================
+    // [안내 창 위치 이동(드래그) 및 크기 조절(리사이즈) 컨트롤]
+    // =========================================================================
+    const minimapEl = document.getElementById('minimap');
+    const headerEl = document.getElementById('minimap-header');
+    const resizeEl = document.getElementById('resize-handle');
+    const toggleBtn = document.getElementById('toggle-minimap');
+
+    toggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isMin = minimapEl.classList.toggle('minimized');
+      toggleBtn.textContent = isMin ? '+' : '−';
+    });
+
+    function getPointerPos(e) {
+      if (e.touches && e.touches.length > 0) {
+        return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      }
+      return { x: e.clientX, y: e.clientY };
+    }
+
+    let isDragging = false, dragOffsetX = 0, dragOffsetY = 0;
+
+    function startDrag(e) {
+      if (e.target === toggleBtn) return;
+      const pos = getPointerPos(e);
+      const rect = minimapEl.getBoundingClientRect();
+      minimapEl.style.left = rect.left + 'px';
+      minimapEl.style.top = rect.top + 'px';
+      minimapEl.style.right = 'auto';
+      minimapEl.style.bottom = 'auto';
+      dragOffsetX = pos.x - rect.left;
+      dragOffsetY = pos.y - rect.top;
+      isDragging = true;
+    }
+
+    function onDrag(e) {
+      if (!isDragging) return;
+      if (e.cancelable) e.preventDefault();
+      const pos = getPointerPos(e);
+      const rect = minimapEl.getBoundingClientRect();
+      const maxX = window.innerWidth - rect.width;
+      const maxY = window.innerHeight - rect.height;
+      minimapEl.style.left = Math.min(Math.max(0, pos.x - dragOffsetX), Math.max(0, maxX)) + 'px';
+      minimapEl.style.top = Math.min(Math.max(0, pos.y - dragOffsetY), Math.max(0, maxY)) + 'px';
+    }
+
+    function endDrag() { isDragging = false; }
+
+    headerEl.addEventListener('mousedown', startDrag);
+    headerEl.addEventListener('touchstart', startDrag, { passive: false });
+    window.addEventListener('mousemove', onDrag);
+    window.addEventListener('touchmove', onDrag, { passive: false });
+    window.addEventListener('mouseup', endDrag);
+    window.addEventListener('touchend', endDrag);
+
+    let isResizing = false, startX = 0, startY = 0, startW = 0, startH = 0;
+
+    function startResize(e) {
+      e.stopPropagation();
+      if (e.cancelable) e.preventDefault();
+      const pos = getPointerPos(e);
+      const rect = minimapEl.getBoundingClientRect();
+      minimapEl.style.left = rect.left + 'px';
+      minimapEl.style.top = rect.top + 'px';
+      minimapEl.style.right = 'auto';
+      minimapEl.style.bottom = 'auto';
+      startX = pos.x; startY = pos.y; startW = rect.width; startH = rect.height;
+      isResizing = true;
+    }
+
+    function onResize(e) {
+      if (!isResizing) return;
+      if (e.cancelable) e.preventDefault();
+      const pos = getPointerPos(e);
+      const rect = minimapEl.getBoundingClientRect();
+      const maxW = window.innerWidth - rect.left - 10;
+      const maxH = window.innerHeight - rect.top - 10;
+      minimapEl.style.width = Math.min(Math.max(170, startW + (pos.x - startX)), maxW) + 'px';
+      minimapEl.style.height = Math.min(Math.max(110, startH + (pos.y - startY)), maxH) + 'px';
+    }
+
+    function endResize() { isResizing = false; }
+
+    resizeEl.addEventListener('mousedown', startResize);
+    resizeEl.addEventListener('touchstart', startResize, { passive: false });
+    window.addEventListener('mousemove', onResize);
+    window.addEventListener('touchmove', onResize, { passive: false });
+    window.addEventListener('mouseup', endResize);
+    window.addEventListener('touchend', endResize);
+
+    // 개발용 각도 측정기
+    const devHelper = document.getElementById('dev-helper');
+    if (!DEV_MODE) {
+      devHelper.style.display = 'none';
+    } else {
+      viewer.on('mousedown', (event) => {
+        const coords = viewer.mouseEventToCoords(event);
+        if (coords) {
+          document.getElementById('click-angle').textContent =
+            `yaw: ${Math.round(coords[1])}, pitch: ${Math.round(coords[0])}`;
+        }
+      });
+
+      setInterval(() => {
+        const curYaw = Math.round(viewer.getYaw());
+        const curPitch = Math.round(viewer.getPitch());
+        document.getElementById('look-angle').textContent = `yaw: ${curYaw}, pitch: ${curPitch}`;
+      }, 200);
+    }
+  </script>
+</body>
+</html>
